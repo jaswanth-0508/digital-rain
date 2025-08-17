@@ -1,0 +1,297 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Digital Rain — Matrix Effect (CSS)</title>
+  <style>
+    :root{
+      --bg: #050806;
+      --green: #00ff7f;
+      --head: #eafff7;
+      --fade1: rgba(0,255,127,0.8);
+      --fade2: rgba(0,255,127,0.5);
+      --fade3: rgba(0,255,127,0.25);
+      --col-gap: 0.35rem;   /* horizontal gap between streams */
+      --row-gap: 0.05rem;   /* vertical gap between glyphs */
+      --font-size: 1rem;    /* base size of glyphs */
+      --speed: 12s;         /* fall duration for one loop */
+      --glow: 0.8;          /* text glow intensity (0..1.2) */
+      --density: 0.9;       /* 0..1, chance that a glyph is visible */
+    }
+
+    @media (max-width: 520px){
+      :root{ --font-size: 0.85rem; --col-gap: 0.3rem; }
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body{
+      margin: 0;
+      background: radial-gradient(1200px 800px at 70% 30%, #0c1b14 0%, var(--bg) 50%, #000 100%);
+      color: var(--green);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      overflow: hidden;
+    }
+
+    /* Subtle scanline overlay for cinematic feel */
+    .scanlines{
+      pointer-events: none;
+      position: fixed; inset: 0; z-index: 1;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255,255,255,0.02) 0px,
+        rgba(255,255,255,0.02) 1px,
+        transparent 2px,
+        transparent 4px
+      );
+      mix-blend-mode: overlay;
+      animation: flicker 6s infinite ease-in-out;
+    }
+    @keyframes flicker{
+      0%, 100% { opacity: .25 }
+      50% { opacity: .35 }
+    }
+
+    .stage{
+      position: fixed; inset: 0; z-index: 0;
+      display: grid;
+      grid-auto-flow: column;
+      align-content: start;
+      justify-content: start;
+      grid-auto-columns: max-content;
+      column-gap: var(--col-gap);
+      padding: 1rem;
+      filter: drop-shadow(0 0 calc(8px * var(--glow)) var(--green));
+    }
+
+    .stream{
+      display: grid;
+      grid-auto-rows: max-content;
+      row-gap: var(--row-gap);
+      font-size: var(--font-size);
+      line-height: 1;
+      opacity: .95;
+      transform: translateY(-120%);
+      animation: fall var(--speed) linear infinite;
+      will-change: transform;
+    }
+
+    /* Each stream gets a random delay + duration via inline style set in JS */
+    @keyframes fall{
+      from { transform: translateY(-120%); }
+      to   { transform: translateY(120%); }
+    }
+
+    .glyph{ color: var(--fade3); opacity: 0; }
+    .glyph[data-lvl="2"]{ color: var(--fade2); opacity: 1; }
+    .glyph[data-lvl="3"]{ color: var(--fade1); opacity: 1; }
+    .glyph[data-head]{ color: var(--head); opacity: 1; text-shadow: 0 0 6px var(--head); }
+
+    /* UI controls */
+    .hud{
+      position: fixed; z-index: 2; right: 1rem; top: 1rem;
+      display: grid; gap: .5rem; width: min(90vw, 320px);
+      background: rgba(5,8,6,.6);
+      border: 1px solid rgba(0,255,127,.25);
+      backdrop-filter: blur(6px);
+      padding: .75rem .9rem; border-radius: 14px;
+      color: #d6ffe7; font-size: .9rem;
+      box-shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+    .hud h2 { margin: 0 0 .25rem; font-size: 1rem; letter-spacing: .04em; color: #b6ffd6; }
+    .row{ display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .75rem; }
+    .row input[type="range"]{ width: 150px; }
+    .row label{ opacity: .9; }
+    .pill{
+      display: inline-flex; align-items: center; gap: .5rem;
+      background: rgba(0,0,0,.35); padding: .35rem .6rem; border-radius: 999px;
+      border: 1px solid rgba(0,255,127,.25);
+    }
+    .btn{
+      appearance: none; border: 1px solid rgba(0,255,127,.35); color: #d6ffe7; background: #06110c;
+      padding: .45rem .7rem; border-radius: 10px; cursor: pointer; font-weight: 600; letter-spacing: .02em;
+    }
+    .btn:hover{ filter: brightness(1.12); }
+    .meta{ opacity: .75; font-size: .75rem; }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage" aria-hidden="true"></div>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <aside class="hud" role="region" aria-label="controls">
+    <h2>Digital Rain Controls</h2>
+    <div class="row">
+      <label for="speed">Speed</label>
+      <span class="pill"><input id="speed" type="range" min="4" max="24" value="12" step="1"><span id="speedVal">12s</span></span>
+    </div>
+    <div class="row">
+      <label for="density">Density</label>
+      <span class="pill"><input id="density" type="range" min="0" max="1" value="0.9" step="0.05"><span id="densVal">0.90</span></span>
+    </div>
+    <div class="row">
+      <label for="glow">Glow</label>
+      <span class="pill"><input id="glow" type="range" min="0" max="1.2" value="0.8" step="0.05"><span id="glowVal">0.80</span></span>
+    </div>
+    <div class="row">
+      <label>Theme</label>
+      <div class="pill">
+        <button class="btn" data-theme="green">Green</button>
+        <button class="btn" data-theme="cyan">Cyan</button>
+        <button class="btn" data-theme="magenta">Magenta</button>
+      </div>
+    </div>
+    <div class="row">
+      <label>Character Set</label>
+      <div class="pill">
+        <button class="btn" data-set="binary">0/1</button>
+        <button class="btn" data-set="kana">カタ</button>
+        <button class="btn" data-set="ascii">A-Z</button>
+      </div>
+    </div>
+    <div class="meta">Tip: Use GitHub Pages to host this as a live demo.</div>
+  </aside>
+
+  <script>
+    // ====== CONFIG ======
+    const CONFIG = {
+      minCols: 24,             // minimum number of streams
+      targetColWidth: 14,      // pixels per column (approx)
+      minDuration: 6,          // seconds
+      maxDuration: 20,         // seconds
+      minDelay: -20,           // seconds, negative to stagger on load
+      maxDelay: 0,             // seconds
+      headEvery: 6,            // every N glyphs mark one as head
+      maxRows: 80,             // safety cap for rows per stream
+      twinkleMs: 90,           // how often random glyphs mutate
+    };
+
+    const STAGE = document.getElementById('stage');
+
+    // Character sets
+    const CHARSETS = {
+      binary: '0011010011010011010100110011011000110100',
+      ascii: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+      kana:  'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ'
+    };
+
+    let currentSet = 'binary';
+
+    function clamp(n, a, b){ return Math.max(a, Math.min(b, n)); }
+
+    function computeLayout(){
+      const stageStyles = getComputedStyle(document.documentElement);
+      const fontSize = parseFloat(stageStyles.getPropertyValue('--font-size'));
+      const colGap = parseFloat(stageStyles.getPropertyValue('--col-gap'));
+      const colWidth = Math.max(CONFIG.targetColWidth, fontSize * 0.9);
+      const cols = Math.max(CONFIG.minCols, Math.floor((window.innerWidth - 32) / (colWidth + colGap)));
+      const rows = Math.min(CONFIG.maxRows, Math.floor((window.innerHeight - 32) / (fontSize + 2)) + 10);
+      return { cols, rows };
+    }
+
+    function makeGlyph(char, lvl){
+      const span = document.createElement('span');
+      span.className = 'glyph';
+      if(lvl) span.dataset.lvl = lvl;
+      span.textContent = char;
+      return span;
+    }
+
+    function randomChar(){
+      const set = CHARSETS[currentSet];
+      return set[Math.floor(Math.random() * set.length)];
+    }
+
+    function buildStream(rows){
+      const s = document.createElement('div');
+      s.className = 'stream';
+      const headEvery = CONFIG.headEvery + Math.floor(Math.random()*3)-1; // jitter
+      for(let r=0; r<rows; r++){
+        const visible = Math.random() < parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--density'));
+        const ch = visible ? randomChar() : ' ';
+        const lvl = visible ? (Math.random()<.15?3:(Math.random()<.5?2:1)) : 0;
+        const g = makeGlyph(ch, lvl);
+        if(visible && r % headEvery === 0) g.setAttribute('data-head','');
+        s.appendChild(g);
+      }
+
+      // Randomize animation duration & delay per stream
+      const dur = (Math.random()*(CONFIG.maxDuration-CONFIG.minDuration)+CONFIG.minDuration).toFixed(2);
+      const del = (Math.random()*(CONFIG.maxDelay-CONFIG.minDelay)+CONFIG.minDelay).toFixed(2);
+      s.style.animationDuration = `${dur}s`;
+      s.style.animationDelay = `${del}s`;
+      return s;
+    }
+
+    function rebuild(){
+      STAGE.innerHTML = '';
+      const { cols, rows } = computeLayout();
+      for(let c=0; c<cols; c++) STAGE.appendChild(buildStream(rows));
+    }
+
+    // Randomly mutate a few glyphs continuously for sparkle
+    function twinkle(){
+      const glyphs = document.querySelectorAll('.glyph');
+      for(let i=0;i<Math.min(60, glyphs.length/50); i++){
+        const g = glyphs[Math.floor(Math.random()*glyphs.length)];
+        if(g && g.textContent.trim().length){ g.textContent = randomChar(); }
+      }
+    }
+
+    // Controls
+    const speed = document.getElementById('speed');
+    const density = document.getElementById('density');
+    const glow = document.getElementById('glow');
+    const speedVal = document.getElementById('speedVal');
+    const densVal = document.getElementById('densVal');
+    const glowVal = document.getElementById('glowVal');
+
+    function setCSSVar(name, value){
+      document.documentElement.style.setProperty(name, value);
+    }
+
+    speed.addEventListener('input', e=>{
+      setCSSVar('--speed', `${e.target.value}s`);
+      speedVal.textContent = `${e.target.value}s`;
+    });
+    density.addEventListener('input', e=>{
+      setCSSVar('--density', e.target.value);
+      densVal.textContent = Number(e.target.value).toFixed(2);
+      rebuild(); // need rebuild to apply new sparsity to glyphs
+    });
+    glow.addEventListener('input', e=>{
+      setCSSVar('--glow', e.target.value);
+      glowVal.textContent = Number(e.target.value).toFixed(2);
+    });
+
+    document.querySelectorAll('[data-theme]').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        const theme = btn.dataset.theme;
+        if(theme==='green'){
+          setCSSVar('--green', '#00ff7f'); setCSSVar('--head', '#eafff7');
+          setCSSVar('--fade1','rgba(0,255,127,0.8)'); setCSSVar('--fade2','rgba(0,255,127,0.5)'); setCSSVar('--fade3','rgba(0,255,127,0.25)');
+        } else if(theme==='cyan'){
+          setCSSVar('--green', '#00ffff'); setCSSVar('--head', '#eaffff');
+          setCSSVar('--fade1','rgba(0,255,255,0.8)'); setCSSVar('--fade2','rgba(0,255,255,0.5)'); setCSSVar('--fade3','rgba(0,255,255,0.25)');
+        } else if(theme==='magenta'){
+          setCSSVar('--green', '#ff3bd4'); setCSSVar('--head', '#ffeaff');
+          setCSSVar('--fade1','rgba(255,59,212,0.8)'); setCSSVar('--fade2','rgba(255,59,212,0.5)'); setCSSVar('--fade3','rgba(255,59,212,0.25)');
+        }
+      })
+    })
+
+    document.querySelectorAll('[data-set]').forEach(btn=>{
+      btn.addEventListener('click', ()=>{ currentSet = btn.dataset.set; rebuild(); });
+    });
+
+    // Init
+    rebuild();
+    window.addEventListener('resize', ()=>{ clearTimeout(window.__rsT); window.__rsT = setTimeout(rebuild, 120); });
+
+    setInterval(twinkle, CONFIG.twinkleMs);
+  </script>
+</body>
+</html>
